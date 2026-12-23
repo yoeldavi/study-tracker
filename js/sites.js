@@ -8,6 +8,8 @@ export const BASE = new URL('../', new URL('./', document.baseURI)).href;
 
 export const COURSES = [
   { id: 'db', repo: 'Db-site', name: 'בסיסי נתונים', short: 'DB', color: 'blue', exam: '2027-01-17', time: '13:30' },
+  // Not a site: a desktop app on this computer, read through bridge/bridge.mjs.
+  { id: 'algo', local: 'http://127.0.0.1:5318/progress', app: 'http://127.0.0.1:5317/', name: 'תכנון אלגוריתמים', short: 'ALGO', color: 'violet', exam: '2027-01-20', time: '17:30' },
   { id: 'ecs', repo: 'ecs-site', name: 'מבנה מערכות מחשוב', short: 'ECS', color: 'orange', exam: '2027-01-24', time: '13:30' },
   { id: 'spl', repo: 'spl-lab', name: 'תכנות מערכות', short: 'SPL', color: 'green', exam: '2027-01-31', time: '13:30' },
   { id: 'hpsp', repo: 'High-Performance-Systems-Programming', name: 'תכנות מערכות עתירות ביצועים', short: 'HPSP', color: 'pink', exam: '2027-02-05', time: '09:00' },
@@ -108,6 +110,17 @@ export async function scan(c, prevTag) {
   return { tag, lectures: normalize(lectures) };
 }
 
+/* The desktop app. Its progress is kept under the shared contract key, so it stays visible when the app is off. */
+export async function readLocal(c, prevTag) {
+  const r = await fetch(c.local, { cache: 'no-store' });
+  if (!r.ok) throw new Error(`המחבר החזיר ${r.status}`);
+  const j = await r.json();
+  if (!Array.isArray(j.lectures) || typeof j.progress !== 'object') throw new Error('תשובה לא מוכרת מהמחבר');
+  const lectures = normalize(j.lectures), tag = JSON.stringify(lectures);
+  lsSet(`study:v1:${c.id}`, j.progress);
+  return tag === prevTag ? null : { tag, lectures };
+}
+
 /* ---------- progress ----------
    Each reader answers: how many steps of this unit are done, according to the site.
    `null` means the site does not record this unit, so it is marked by hand. */
@@ -146,7 +159,7 @@ export function siteProgress(c, L, u) {
 
 /* Opens the site on the right lecture and tab where the site allows it. */
 export function openUnit(c, n, kind) {
-  let url = siteUrl(c);
+  let url = c.app || siteUrl(c);
   if (n != null) {
     if (c.id === 'spl') url += `#l${n}-${{ learn: 'lecture', tut: 'tutorial', practice: 'lab' }[kind] || 'home'}`;
     if (c.id === 'ecs') { lsSet('ecs.lecture', n); url += `#${{ learn: 'learn', tut: 'tutorial', practice: 'arena' }[kind] || 'learn'}`; }

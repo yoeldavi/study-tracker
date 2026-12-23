@@ -12,6 +12,7 @@ const SLICE = {
   spl: { learn: 5, tut: 8, practice: 12 },
   hpsp: { learn: 6, tut: 6, practice: 25 },
   db: { learn: 14, tut: 14, practice: 20 },
+  algo: { learn: 4, tut: 4, practice: 4 },
 };
 const FALLBACK = { learn: 8, tut: 10, practice: 15 };
 export const FUTURE_MISSIONS = 2;
@@ -23,7 +24,7 @@ export function missionsOf(courseId, lectures, doneOf, includeFuture = true) {
     const units = L.ready ? L.units : includeFuture ? [{ id: 'future', kind: 'learn', label: 'עוד לא באתר', total: FUTURE_MISSIONS, future: true }] : [];
     for (const u of units) {
       const size = u.future ? 1 : (SLICE[courseId] || FALLBACK)[u.kind];
-      const parts = Math.max(1, Math.round(u.total / size));
+      const parts = u.whole ? 1 : Math.max(1, Math.round(u.total / size));
       const done = Math.min(u.total, doneOf(L, u));
       for (let k = 0; k < parts; k++) {
         const from = Math.round((u.total * k) / parts), to = Math.round((u.total * (k + 1)) / parts);

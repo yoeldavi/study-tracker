@@ -1,1 +1,1 @@
-{ "type": "module", "private": true, "scripts": { "test": "node --test tests/planner.test.mjs" } }
+{ "type": "module", "private": true, "scripts": { "test": "node --test tests/planner.test.mjs tests/bridge.test.mjs" } }

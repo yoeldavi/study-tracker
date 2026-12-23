@@ -65,7 +65,7 @@ main > * { min-width: 0 } #notice:empty { display: none }
 .check { width: 32px; height: 32px; border-radius: 50%; border: 3px solid var(--cb); background: none; display: grid; place-items: center; padding: 0; color: transparent }
 .check:hover { background: color-mix(in srgb, var(--cb) 30%, transparent) } .check svg { width: 17px; height: 17px }
 .done .check { background: var(--cb); color: #0a111e } .row.done strong { color: var(--board-muted); text-decoration: line-through; text-decoration-thickness: 1.5px }
-.go { background: none; border: 1px solid var(--board-line); color: #fff; border-radius: 10px; padding: 7px 14px; font-weight: 700; white-space: nowrap; min-height: 38px } .go:hover { background: var(--cb); border-color: var(--cb); color: #0a111e }
+.go { background: none; border: 1px solid var(--board-line); color: #fff; border-radius: 10px; padding: 7px 14px; font-weight: 700; white-space: nowrap; min-height: 38px; min-width: 76px } .go:hover { background: var(--cb); border-color: var(--cb); color: #0a111e }
 .board-foot { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; align-items: center }
 .board-foot .go { --cb: var(--amber) }
 .empty { background: var(--board-2); border-radius: 12px; padding: 22px; font-size: 1.05rem }

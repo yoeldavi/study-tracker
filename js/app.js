@@ -1,10 +1,10 @@
-import { COURSES, scan, siteProgress, openUnit, siteUrl } from './sites.js';
+import { COURSES, scan, readLocal, siteProgress, openUnit, siteUrl } from './sites.js';
 import { iso, toDate, addDays, diffDays, weekday, missionsOf, buildSchedule } from './planner.js';
 import SNAPSHOT from './snapshot.js';
 
 /* ---------- state ---------- */
 const KEY = 'study-tracker:v1';
-const DEFAULTS = { settings: { reserve: 2, off: [], extra: 0, future: true }, exams: {}, custom: [], manual: {}, peak: {}, reviews: {}, log: {}, known: null, plan: null, sites: {}, open: {}, start: null, theme: null };
+const DEFAULTS = { settings: { reserve: 2, off: [], extra: 0, future: true }, exams: {}, custom: [], manual: {}, peak: {}, reviews: {}, log: {}, known: null, plan: null, sites: {}, open: {}, local: {}, start: null, theme: null };
 const load = () => { try { const s = JSON.parse(localStorage.getItem(KEY) || '{}'); return { ...structuredClone(DEFAULTS), ...s, settings: { ...DEFAULTS.settings, ...(s.settings || {}) } }; } catch { return structuredClone(DEFAULTS); } };
 let S = load();
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { toast('הדפדפן חסם את השמירה, אז השינויים לא יישמרו'); } };
@@ -86,7 +86,8 @@ const unitName = (m) => (m.label.startsWith('מצגת') ? `הרצאה, ${m.label
 function mTitle(m) { return m.title ? `${m.n}. ${m.title}` : `הרצאה ${m.n}`; }
 function mSub(c, m) {
   if (m.future) return m.part === 0 ? 'עוד לא באתר. ללמוד מהמצגת ולסמן כאן' : 'עוד לא באתר. לתרגל ולסמן כאן';
-  const noun = c.id === 'ecs' && m.kind === 'learn' ? 'שקפים' : NOUN[m.kind];
+  if (m.unit === 'sim') return 'סימולציה מלאה בתנאי מבחן';
+  const noun = c.id === 'algo' ? 'פריטים' : c.id === 'ecs' && m.kind === 'learn' ? 'שקפים' : NOUN[m.kind];
   const range = m.parts > 1 ? ` · ${noun} ${m.from + 1} עד ${m.to}` : ` · ${m.to - m.from} ${noun}`;
   return unitName(m) === noun ? range.slice(3) : unitName(m) + range;
 }
@@ -108,10 +109,10 @@ function renderHero() {
     <button class="check" data-act="toggle" data-id="${esc(m.id)}" aria-pressed="${m.done}" aria-label="${m.done ? 'ביטול סימון' : 'סימון כבוצע'}: ${esc(mTitle(m))}, ${esc(mSub(c, m))}">${CHECK}</button>
     <span class="tag">${esc(c.short)}</span><div><strong>${esc(mTitle(m))}</strong><small>${esc(mSub(c, m))}</small></div>
     <div><div class="meter"><i style="width:${(100 * m.got) / size}%"></i></div><small dir="ltr">${m.got} / ${size}</small></div>
-    <button class="go" data-act="open" data-c="${c.id}" data-n="${m.future ? '' : m.n}" data-k="${m.kind}">לאתר</button></li>`; });
+    <button class="go" data-act="open" data-c="${c.id}" data-n="${m.future ? '' : m.n}" data-k="${m.kind}">${c.app ? 'לתוכנה' : 'לאתר'}</button></li>`; });
   const rowsR = rs.map((r, i) => { const c = byId[r.course], d = !!S.reviews[reviewKey(r)]; return `<li class="row c-${c.color}${d ? ' done' : ''}" style="--i:${ms.length + i}">
     <button class="check" data-act="review" data-c="${c.id}" aria-pressed="${d}" aria-label="סימון חזרה: ${esc(c.name)}">${CHECK}</button><span class="tag">${esc(c.short)}</span>
-    <div><strong>חזרה למבחן ב${esc(c.name)}</strong><small>${REVIEW(r.left)}</small></div><div><small>המבחן ${inDays(c.left)}</small></div><button class="go" data-act="open" data-c="${c.id}" data-n="">לאתר</button></li>`; });
+    <div><strong>חזרה למבחן ב${esc(c.name)}</strong><small>${REVIEW(r.left)}</small></div><div><small>המבחן ${inDays(c.left)}</small></div><button class="go" data-act="open" data-c="${c.id}" data-n="">${c.app ? 'לתוכנה' : 'לאתר'}</button></li>`; });
   const head = !total ? 'אין משימות להיום' : done === total ? 'סיימת את היום' : done ? (total - done === 1 ? 'נשארה תחנה אחת להיום' : `נשארו ${total - done} תחנות להיום`) : `${plural(total, 'תחנה אחת', 'תחנות')} להיום`;
   const sub = !total ? (off ? 'הגדרת את היום כיום חופש.' : 'אפשר לנוח, או להקדים משימה ממחר.') : done === total ? 'כל מה שתוסיף עכשיו מקל על הימים הבאים.' : 'סיום הרשימה שומר על כל המבחנים בזמן.';
   const nextM = sched.slice(1).flatMap((d) => d.missions)[0];
@@ -166,12 +167,13 @@ function renderLines() {
     const missing = c.lectures.filter((L) => !L.ready).length, isOpen = !!S.open[c.id];
     const week = sched.slice(0, 7).flatMap((d) => d.missions).filter((m) => m.course === c.id && !m.done).length;
     const slack = end ? diffDays(end, c.exam) : null;
-    const forecast = c.left < 0 ? 'המבחן עבר' : !rem.length ? 'כל החומר הושלם' : !end || dates.length + 1 < rem.length ? '<span class="late">החומר לא נכנס לפני המבחן</span>' : `סיום החומר: <b>${fmt(end)}</b>, ${plural(slack, 'יום', 'ימים')} לפני המבחן`;
+    const forecast = c.left < 0 ? 'המבחן עבר' : !c.missions.length ? 'החומר עוד לא נקרא' : !rem.length ? 'כל החומר הושלם' : !end || dates.length + 1 < rem.length ? '<span class="late">החומר לא נכנס לפני המבחן</span>' : `סיום החומר: <b>${fmt(end)}</b>, ${plural(slack, 'יום', 'ימים')} לפני המבחן`;
     return `<article class="line c-${c.color}"><div class="line-head"><h3>${esc(c.name)}</h3><span class="pct">${c.pct}%</span><p>${c.left < 0 ? 'המבחן היה' : 'מבחן'} ב-${fmt(c.exam)}${c.left >= 0 ? `, ${inDays(c.left)}` : ''}</p></div>
       <div class="line-body"><div class="bar" role="progressbar" aria-valuenow="${c.pct}" aria-valuemin="0" aria-valuemax="100" aria-label="התקדמות ב${esc(c.name)}"><i style="width:${c.pct}%"></i></div>
       <div class="facts"><span><b>${c.doneN}</b> מתוך <b>${c.missions.length}</b> משימות</span><span>השבוע: <b>${week}</b></span><span>${forecast}</span></div>
       ${missing ? `<p class="muted">${plural(missing, 'הרצאה אחת', 'הרצאות')} עוד לא באתר${S.settings.future ? ', ונשמר להן מקום בלוח' : ''}.</p>` : ''}
-      <div class="line-acts"><button class="btn main" data-act="open" data-c="${c.id}" data-n="">לאתר הקורס</button><button class="btn" data-act="expand" data-c="${c.id}" aria-expanded="${isOpen}">${isOpen ? 'הסתרת ההרצאות' : 'כל ההרצאות'}</button></div>
+      ${c.local ? `<p class="muted">${localState[c.id] === 'ok' ? 'מחובר לתוכנה במחשב.' : S.local[c.id] ? 'התוכנה לא זמינה כרגע. מוצג המידע האחרון שנקרא.' : 'זו תוכנה במחשב. אחרי שהמחבר פועל, לחיצה אחת מחברת אותה, והדפדפן יבקש אישור גישה.'}</p>` : ''}
+      <div class="line-acts">${c.local && localState[c.id] !== 'ok' ? `<button class="btn solid" data-act="link" data-c="${c.id}">חיבור התוכנה</button>` : ''}<button class="btn main" data-act="open" data-c="${c.id}" data-n="">${c.app ? 'פתיחת התוכנה' : 'לאתר הקורס'}</button><button class="btn" data-act="expand" data-c="${c.id}" aria-expanded="${isOpen}">${isOpen ? 'הסתרת הרשימה' : c.app ? 'כל השלבים' : 'כל ההרצאות'}</button></div>
       ${isOpen ? `<ul class="lecs">${c.lectures.map((L) => { const ms = c.missions.filter((m) => m.n === L.n); if (!ms.length) return '';
         const us = L.ready ? L.units : [{ id: 'future', kind: 'learn', label: 'למדתי', total: 2, future: true }];
         return `<li class="${ms.every((m) => m.done) ? 'ok' : ''}"><span class="n">${L.n}</span><span>${esc(L.title || 'עוד לא באתר')}</span><div class="units">${us.map((u) => { const { done } = doneSteps(c, L, u), p = Math.round((100 * done) / u.total); return `<button class="unit${p >= 100 ? ' full' : ''}" style="--p:${p}%" data-act="unit" data-c="${c.id}" data-n="${L.n}" data-u="${esc(u.id)}" aria-pressed="${p >= 100}" title="${p >= 100 ? 'לחיצה מבטלת סימון ידני' : 'לחיצה מסמנת שהכול נלמד'}">${esc(u.label)} <bdi dir="ltr">${done}/${u.total}</bdi></button>`; }).join('')}</div></li>`; }).join('')}</ul>` : ''}
@@ -227,7 +229,8 @@ const ACT = {
   toggle(d) { const m = findM(d.id), c = byId[m.course], [L, u] = unitOf(c, m.n, m.unit); mark(uKey(c, L, u), L, u, c, m.done ? m.from : m.to); refresh(); },
   unit(d) { const c = byId[d.c], [L, u] = unitOf(c, d.n, d.u), full = doneSteps(c, L, u).done >= u.total; mark(uKey(c, L, u), L, u, c, full ? 0 : u.total); refresh(); },
   review(d) { const k = `${today()}:${d.c}`, id = `${d.c}:review:${today()}`, t = today(); S.reviews[k] = !S.reviews[k]; S.log[t] = (S.log[t] || []).filter((x) => x !== id); if (S.reviews[k]) { S.log[t].push(id); confetti(byId[d.c].color); } refresh(); },
-  open(d) { const c = byId[d.c]; if (!c.repo && !c.url) { toast('לקורס הזה לא הוגדר אתר'); return; } openUnit(byId[d.c], d.n ? Number(d.n) : null, d.k); },
+  open(d) { const c = byId[d.c]; if (!c.repo && !c.url && !c.app) { toast('לקורס הזה לא הוגדר אתר'); return; } openUnit(byId[d.c], d.n ? Number(d.n) : null, d.k); },
+  async link(d) { if (await syncLocal(byId[d.c], true)) toast(`${byId[d.c].name} מחובר`); else toast('אין תשובה מהמחבר במחשב. צריך להפעיל אותו ולאשר לדפדפן גישה'); },
   expand(d) { S.open[d.c] = !S.open[d.c]; save(); renderLines(); },
   more() { const m = sched.slice(1).flatMap((x) => x.missions)[0]; if (m) { S.plan.missions.push(m.id); refresh(); toast(`נוספה להיום: ${byId[m.course].short}, ${mTitle(m)}`); } },
   replan() { makePlan(true); refresh(); toast('היום חולק מחדש לפי מה שנשאר'); },
@@ -295,19 +298,36 @@ async function restore(file) {
 }
 
 /* ---------- live connection ---------- */
+const localState = {};
+async function syncLocal(c, connect = false) {
+  if (!connect && !S.local[c.id]) return false;
+  try {
+    const r = await readLocal(c, S.sites[c.id]?.tag);
+    const first = !S.local[c.id];
+    S.local[c.id] = true; localState[c.id] = 'ok';
+    // What was finished before connecting, or renumbered by an app update, is not today's work.
+    if (r) { S.sites[c.id] = r; S.known = null; compute(); makePlan(true); }
+    refresh({ quiet: first });
+    return true;
+  } catch (e) { console.warn('bridge', e.message); if (localState[c.id] !== 'off') { localState[c.id] = 'off'; renderLines(); } return false; }
+}
+const syncLocals = () => { for (const c of courses) if (c.local) syncLocal(c); };
 let scanning = false;
 async function scanAll() {
   if (scanning) return; scanning = true;
   const el = $('#sync'); el.className = 'sync busy'; el.textContent = 'בודק מה חדש באתרים';
-  const bad = [], news = [], list = courses.filter((c) => c.repo);
+  let changed = false; const bad = [], news = [], list = courses.filter((c) => c.repo);
   await Promise.all(list.map(async (c) => {
     try {
       const r = await scan(c, S.sites[c.id]?.tag); if (!r) return;
       const was = c.lectures.filter((L) => L.ready).length, now = r.lectures.filter((L) => L.ready).length;
       if (now > was) news.push(c.name);
+      if (JSON.stringify(r.lectures) !== JSON.stringify(c.lectures)) changed = true;
       S.sites[c.id] = r;
     } catch (e) { if (!S.custom.some((x) => x.id === c.id)) bad.push(c.short); console.warn('scan', c.id, e); }
   }));
+  // Content that changed shape gets new mission ids; those are not newly finished work.
+  if (changed) S.known = null;
   scanning = false; refresh({ quiet: true });
   el.className = 'sync' + (bad.length ? ' bad' : ''); el.textContent = bad.length ? `אין חיבור אל ${bad.join(', ')}. מוצג המידע האחרון` : 'מחובר לכל האתרים';
   $('#notice').innerHTML = bad.length === list.length && list.length ? '<p class="notice">הלוח לא מוצא את אתרי הקורסים. הוא צריך לשבת באותה כתובת כמוהם: yoeldavi.github.io.</p>' : '';
@@ -315,8 +335,8 @@ async function scanAll() {
 }
 // A course site open in another tab updates this board the moment something is finished there.
 let t0; addEventListener('storage', (e) => { if (e.key === KEY) { S = load(); compute(); render(); return; } if (e.key && !SITE_KEYS.test(e.key)) return; clearTimeout(t0); t0 = setTimeout(refresh, 250); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { refresh(); } });
-setInterval(() => { if (S.plan?.date !== today()) { firstPaint = true; weekFrom = 0; refresh(); } }, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { refresh(); syncLocals(); } });
+setInterval(() => { if (S.plan?.date !== today()) { firstPaint = true; weekFrom = 0; refresh(); } if (!document.hidden) syncLocals(); }, 60000);
 
 if (!S.theme && matchMedia('(prefers-color-scheme: dark)').matches) document.documentElement.dataset.theme = 'dark';
-refresh(); scanAll();
+refresh(); scanAll(); syncLocals();
