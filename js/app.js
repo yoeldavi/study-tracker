@@ -18,6 +18,7 @@ const plural = (n, one, many) => (n === 1 ? one : `${n} ${many}`);
 const today = () => iso(new Date());
 const CHECK = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10.5 8.5 15 16 6"/></svg>';
 
+let linking = false, linkFailed = false;
 let courses = [], byId = {}, sched = [], weekFrom = 0, firstPaint = true;
 const missions = () => courses.flatMap((c) => c.missions);
 const findM = (id) => byId[id.split(':')[0]]?.missions.find((m) => m.id === id);
@@ -99,8 +100,13 @@ function render() {
   $('#dateline').textContent = `יום ${DAY[weekday(t)]}, ${toDate(t).toLocaleDateString('he-IL', { day: 'numeric', month: 'long', year: 'numeric' })}`;
   const dark = document.documentElement.dataset.theme === 'dark';
   $('#themeBtn').textContent = dark ? 'מצב בהיר' : 'מצב כהה';
-  renderHero(); renderMap(); renderLines(); renderWeek(); renderTrail();
+  renderLink(); renderHero(); renderMap(); renderLines(); renderWeek(); renderTrail();
   firstPaint = false;
+}
+/* A course that is an app on this computer needs one click, so it gets a banner until it is connected. */
+function renderLink() {
+  const c = courses.find((x) => x.local && !S.local[x.id]);
+  $('#link').innerHTML = !c ? '' : `<div class="link c-${c.color}"><div><h2>${linking ? 'מתחבר לתוכנה' : linkFailed ? 'החיבור לא הצליח' : `נשאר לחבר את ${esc(c.name)}`}</h2><p>${linking ? 'אם הדפדפן שואל על גישה לרשת המקומית או למכשיר, לוחצים "אישור".' : linkFailed ? 'כנראה הדפדפן חסם את הגישה. לוחצים על הסמל שמשמאל לכתובת האתר, מאשרים גישה לרשת המקומית, ומנסים שוב.' : 'הקורס הזה הוא תוכנה במחשב שלך (Algo Bootcamp). לחיצה אחת, והדפדפן יבקש אישור.'}</p></div><button data-act="link" data-c="${c.id}" ${linking ? 'disabled' : ''}>${linkFailed ? 'לנסות שוב' : 'חיבור'}</button></div>`;
 }
 function renderHero() {
   const { ms, rs, total, done } = taskState(), t = today();
@@ -172,7 +178,7 @@ function renderLines() {
       <div class="line-body"><div class="bar" role="progressbar" aria-valuenow="${c.pct}" aria-valuemin="0" aria-valuemax="100" aria-label="התקדמות ב${esc(c.name)}"><i style="width:${c.pct}%"></i></div>
       <div class="facts"><span><b>${c.doneN}</b> מתוך <b>${c.missions.length}</b> משימות</span><span>השבוע: <b>${week}</b></span><span>${forecast}</span></div>
       ${missing ? `<p class="muted">${plural(missing, 'הרצאה אחת', 'הרצאות')} עוד לא באתר${S.settings.future ? ', ונשמר להן מקום בלוח' : ''}.</p>` : ''}
-      ${c.local ? `<p class="muted">${localState[c.id] === 'ok' ? 'מחובר לתוכנה במחשב.' : S.local[c.id] ? 'התוכנה לא זמינה כרגע. מוצג המידע האחרון שנקרא.' : 'זו תוכנה במחשב. אחרי שהמחבר פועל, לחיצה אחת מחברת אותה, והדפדפן יבקש אישור גישה.'}</p>` : ''}
+      ${c.local ? `<p class="muted">${localState[c.id] === 'ok' ? 'מחובר לתוכנה במחשב.' : S.local[c.id] ? 'התוכנה לא זמינה כרגע. מוצג המידע האחרון שנקרא.' : 'זו תוכנה במחשב. מחברים אותה בכפתור כאן, והדפדפן יבקש אישור.'}</p>` : ''}
       <div class="line-acts">${c.local && localState[c.id] !== 'ok' ? `<button class="btn solid" data-act="link" data-c="${c.id}">חיבור התוכנה</button>` : ''}<button class="btn main" data-act="open" data-c="${c.id}" data-n="">${c.app ? 'פתיחת התוכנה' : 'לאתר הקורס'}</button><button class="btn" data-act="expand" data-c="${c.id}" aria-expanded="${isOpen}">${isOpen ? 'הסתרת הרשימה' : c.app ? 'כל השלבים' : 'כל ההרצאות'}</button></div>
       ${isOpen ? `<ul class="lecs">${c.lectures.map((L) => { const ms = c.missions.filter((m) => m.n === L.n); if (!ms.length) return '';
         const us = L.ready ? L.units : [{ id: 'future', kind: 'learn', label: 'למדתי', total: 2, future: true }];
@@ -230,7 +236,7 @@ const ACT = {
   unit(d) { const c = byId[d.c], [L, u] = unitOf(c, d.n, d.u), full = doneSteps(c, L, u).done >= u.total; mark(uKey(c, L, u), L, u, c, full ? 0 : u.total); refresh(); },
   review(d) { const k = `${today()}:${d.c}`, id = `${d.c}:review:${today()}`, t = today(); S.reviews[k] = !S.reviews[k]; S.log[t] = (S.log[t] || []).filter((x) => x !== id); if (S.reviews[k]) { S.log[t].push(id); confetti(byId[d.c].color); } refresh(); },
   open(d) { const c = byId[d.c]; if (!c.repo && !c.url && !c.app) { toast('לקורס הזה לא הוגדר אתר'); return; } openUnit(byId[d.c], d.n ? Number(d.n) : null, d.k); },
-  async link(d) { if (await syncLocal(byId[d.c], true)) toast(`${byId[d.c].name} מחובר`); else toast('אין תשובה מהמחבר במחשב. צריך להפעיל אותו ולאשר לדפדפן גישה'); },
+  async link(d) { if (linking) return; linking = true; renderLink(); const ok = await syncLocal(byId[d.c], true); linking = false; linkFailed = !ok; renderLink(); if (ok) toast(`${byId[d.c].name} מחובר`); else if (S.local[d.c]) toast('אין תשובה מהמחבר במחשב'); },
   expand(d) { S.open[d.c] = !S.open[d.c]; save(); renderLines(); },
   more() { const m = sched.slice(1).flatMap((x) => x.missions)[0]; if (m) { S.plan.missions.push(m.id); refresh(); toast(`נוספה להיום: ${byId[m.course].short}, ${mTitle(m)}`); } },
   replan() { makePlan(true); refresh(); toast('היום חולק מחדש לפי מה שנשאר'); },

@@ -11,6 +11,21 @@
 <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 <script>try{const t=JSON.parse(localStorage.getItem('study-tracker:v1')||'{}').theme;if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<script>
+/* Browsers keep old copies of these files for a while. When version.txt is newer than this page, fetch everything again and reload, once. */
+const PAGE_VERSION = '3';
+async function checkVersion() {
+  try {
+    const v = (await (await fetch('version.txt', { cache: 'no-store' })).text()).trim();
+    if (!/^\d+$/.test(v) || v === PAGE_VERSION || sessionStorage.getItem('updated-to') === v) return;
+    await Promise.all(['./', 'style.css', 'js/app.js', 'js/sites.js', 'js/planner.js', 'js/snapshot.js'].map((f) => fetch(f, { cache: 'reload' })));
+    sessionStorage.setItem('updated-to', v);
+    location.reload();
+  } catch (e) { /* offline: keep showing what we have */ }
+}
+checkVersion();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVersion(); });
+</script>
 </head>
 <body>
 <header class="top">
@@ -26,6 +41,7 @@
 </header>
 <main>
   <div id="notice"></div>
+  <div id="link"></div>
   <section id="hero" class="hero"></section>
   <section id="map" class="panel map" aria-labelledby="map-h"></section>
   <section aria-labelledby="lines-h"><h2 id="lines-h">הקורסים</h2><div id="lines" class="lines"></div></section>
