@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>קו הגמר · לוח הלמידה שלי</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23101b2e'/%3E%3Cpath d='M27 10H16a6 6 0 0 0-6 6v7' fill='none' stroke='%23ffc531' stroke-width='4' stroke-linecap='round'/%3E%3Ccircle cx='10' cy='23' r='4' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script>try{const t=JSON.parse(localStorage.getItem('study-tracker:v1')||'{}').theme;if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <svg viewBox="0 0 44 44" width="44" height="44" aria-hidden="true"><rect width="44" height="44" rx="11" fill="var(--board)"/><path d="M37 13H22a8 8 0 0 0-8 8v11" fill="none" stroke="var(--amber)" stroke-width="5" stroke-linecap="round"/><circle cx="14" cy="32" r="5.5" fill="#fff"/></svg>
+    <div><h1>קו הגמר</h1><p id="dateline"></p></div>
+  </div>
+  <div class="top-actions">
+    <span id="sync" class="sync" role="status"></span>
+    <button class="btn" data-act="theme" id="themeBtn"></button>
+    <button class="btn" data-act="settings">הגדרות</button>
+  </div>
+</header>
+<main>
+  <div id="notice"></div>
+  <section id="hero" class="hero"></section>
+  <section id="map" class="panel map" aria-labelledby="map-h"></section>
+  <section aria-labelledby="lines-h"><h2 id="lines-h">הקורסים</h2><div id="lines" class="lines"></div></section>
+  <section id="week" aria-labelledby="week-h"></section>
+  <section id="trail" class="panel trail" aria-labelledby="trail-h"></section>
+</main>
+<dialog id="dlg" aria-labelledby="dlg-h"></dialog>
+<div id="tip" class="tip" hidden></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<noscript>הלוח צריך JavaScript.</noscript>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
