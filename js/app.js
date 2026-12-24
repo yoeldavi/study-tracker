@@ -4,7 +4,7 @@ import SNAPSHOT from './snapshot.js';
 
 /* ---------- state ---------- */
 const KEY = 'study-tracker:v1';
-const DEFAULTS = { settings: { reserve: 2, off: [], extra: 0, future: true }, exams: {}, custom: [], manual: {}, peak: {}, reviews: {}, log: {}, known: null, plan: null, sites: {}, open: {}, local: {}, start: null, theme: null };
+const DEFAULTS = { settings: { reserve: 2, off: [], extra: 0, future: true, perDay: 2 }, exams: {}, custom: [], manual: {}, peak: {}, reviews: {}, log: {}, known: null, plan: null, sites: {}, open: {}, local: {}, start: null, theme: null };
 const load = () => { try { const s = JSON.parse(localStorage.getItem(KEY) || '{}'); return { ...structuredClone(DEFAULTS), ...s, settings: { ...DEFAULTS.settings, ...(s.settings || {}) } }; } catch { return structuredClone(DEFAULTS); } };
 let S = load();
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { toast('הדפדפן חסם את השמירה, אז השינויים לא יישמרו'); } };
@@ -65,9 +65,9 @@ function compute() {
 function makePlan(keepDone = false) {
   const t = today(), kept = keepDone && S.plan?.date === t ? S.plan.missions.filter((id) => findM(id)?.done) : [];
   const live = courses.map((c) => ({ id: c.id, exam: c.exam, missions: c.missions }));
-  const d = buildSchedule(live, t, S.settings)[0];
+  const cap = S.plan?.date === t ? S.plan.cap : undefined, d = buildSchedule(live, t, { ...S.settings, perDayFirst: cap })[0];
   const add = d ? d.missions.map((m) => m.id) : [];
-  S.plan = { date: t, missions: [...kept, ...add.slice(0, Math.max(0, add.length - kept.length))], reviews: d ? d.reviews : [] };
+  S.plan = { date: t, cap, missions: [...kept, ...add.slice(0, Math.max(0, add.length - kept.length))], reviews: d ? d.reviews : [] };
 }
 const reviewKey = (r, d = today()) => `${d}:${r.course}`;
 const taskState = () => {
@@ -100,7 +100,7 @@ function render() {
   $('#dateline').textContent = `יום ${DAY[weekday(t)]}, ${toDate(t).toLocaleDateString('he-IL', { day: 'numeric', month: 'long', year: 'numeric' })}`;
   const dark = document.documentElement.dataset.theme === 'dark';
   $('#themeBtn').textContent = dark ? 'מצב בהיר' : 'מצב כהה';
-  renderLink(); renderHero(); renderMap(); renderLines(); renderWeek(); renderTrail();
+  renderLink(); renderHero(); renderReady(); renderMap(); renderLines(); renderWeek(); renderTrail();
   firstPaint = false;
 }
 /* A course that is an app on this computer needs one click, so it gets a banner until it is connected. */
@@ -127,7 +127,8 @@ function renderHero() {
   $('#hero').innerHTML = `<div class="board"><div class="board-head"><div><h2>${head}</h2><p>${sub}</p></div>
     <div class="dial" role="img" aria-label="${done} מתוך ${total} משימות"><svg width="76" height="76"><circle cx="38" cy="38" r="32"/><circle class="v" cx="38" cy="38" r="32" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - (total ? done / total : 0))}" ${done ? '' : 'visibility="hidden"'}/></svg><b>${done}/${total}</b></div></div>
     ${total ? `<ul class="rows">${rowsM.join('')}${rowsR.join('')}</ul>` : ''}
-    <div class="board-foot">${nextM ? '<button class="go" data-act="more">להוסיף משימה ממחר</button>' : ''}<button class="go" data-act="replan">לחלק מחדש את היום</button></div></div>
+    <div class="board-foot">${nextM ? '<button class="go" data-act="more">להוסיף משימה ממחר</button>' : ''}<button class="go" data-act="replan">לחלק מחדש את היום</button>
+      <span class="focus" role="group" aria-label="כמה קורסים היום">היום: ${[1, 2, 3].map((n) => `<button class="go${(S.plan.cap ?? S.settings.perDay) === n ? ' on' : ''}" data-act="cap" data-n="${n}">${n === 1 ? 'קורס אחד' : `${n} קורסים`}</button>`).join('')}</span></div></div>
     <div class="side">${n ? `<div class="next c-${n.color}"><p>המבחן הבא</p><h3>${esc(n.name)}</h3><div class="num">${n.left}</div><p>${n.left === 0 ? `היום בשעה ${esc(n.time || '')}. בהצלחה!` : n.left === 1 ? `יום אחד נשאר, ${fmt(n.exam)}${n.time ? ` בשעה ${esc(n.time)}` : ''}` : `ימים, ב-${fmt(n.exam)}${n.time ? ` בשעה ${esc(n.time)}` : ''}`}</p>
       <ol>${ex.slice(1).map((c) => `<li><span>${esc(c.name)}</span><b>${c.left}</b></li>`).join('')}</ol></div>` : '<div class="next c-green"><h3>אין מבחנים לפניך</h3><p>אפשר להוסיף תאריכים בהגדרות.</p></div>'}
     <div class="panel streak"><b>${st}</b><p>${st === 1 ? 'יום רצוף של התקדמות' : st ? 'ימים רצופים של התקדמות' : 'ימים ברצף. המשימה הראשונה מתחילה אותו'}</p></div></div>`;
@@ -136,6 +137,37 @@ function plannedDates() {
   const at = {};
   for (const d of sched) for (const m of d.missions) at[m.id] = d.date;
   return at;
+}
+/* How far each course has come: material read, questions known, and whether the pace holds. */
+function readiness(c) {
+  const sz = (m) => m.to - m.from, part = (ms) => ms.reduce((a, m) => a + (m.done ? sz(m) : m.got), 0) / Math.max(1, ms.reduce((a, m) => a + sz(m), 0));
+  const mat = c.missions.filter((m) => m.kind !== 'practice' && !m.future), pr = c.missions.filter((m) => m.kind === 'practice' && !m.future);
+  const fut = c.missions.filter((m) => m.future).length, total = mat.length + pr.length + fut;
+  const m = mat.length ? part(mat) : 0, q = pr.length ? part(pr) : null;
+  // Material counts for the larger part; questions show it was understood, not just read.
+  let score = q == null ? m : 0.6 * m + 0.4 * q;
+  score *= total ? (mat.length + pr.length) / total : 1;
+  const t = today(), rem = c.missions.filter((x) => !x.done).length;
+  const free = Math.max(1, Array.from({ length: Math.max(0, diffDays(t, c.exam) - S.settings.reserve) }, (_, i) => addDays(t, i)).filter((d) => !S.settings.off.includes(weekday(d))).length);
+  const need = rem / free;
+  let recent = 0; for (let i = 0; i < 7; i++) recent += (S.log[addDays(t, -i)] || []).filter((id) => id.startsWith(`${c.id}:`) && !id.includes(':review:')).length;
+  return { mat: Math.round(100 * m), q: q == null ? null : Math.round(100 * q), score: Math.round(100 * score), rem, need, pace: recent / 7, recent, hasFuture: fut };
+}
+function renderReady() {
+  const live = courses.filter((c) => c.left >= 0).sort((a, b) => a.left - b.left);
+  $('#ready').hidden = !live.length; if (!live.length) return;
+  const at = plannedDates();
+  const rows = live.map((c) => {
+    const r = readiness(c), dates = c.missions.filter((m) => !m.done).map((m) => at[m.id]).filter(Boolean).sort(), end = dates.pop();
+    const late = c.missions.some((m) => !m.done) && (!end || diffDays(end, c.exam) < S.settings.reserve + 1 || dates.length + 1 < c.missions.filter((m) => !m.done).length);
+    const behind = r.pace + 0.05 < r.need && r.rem > 0;
+    const state = !c.missions.length ? ['אין נתונים', 'mid'] : !r.rem ? ['הושלם', 'ok'] : late ? ['בסיכון', 'bad'] : behind ? ['צריך להאיץ', 'mid'] : ['על המסלול', 'ok'];
+    return `<div class="rd c-${c.color}"><div class="rd-top"><b>${esc(c.name)}</b><span class="chip-s ${state[1]}">${state[0]}</span></div>
+      <div class="rd-main"><div class="rd-n">${r.score}<small>%</small></div><div class="rd-b"><div class="bar" role="progressbar" aria-valuenow="${r.score}" aria-valuemin="0" aria-valuemax="100" aria-label="מוכנות למבחן ב${esc(c.name)}"><i style="width:${r.score}%"></i></div><small>מוכנות למבחן</small></div></div>
+      <ul><li>חומר שנלמד <b>${r.mat}%</b></li><li>שאלות שנשלטות <b>${r.q == null ? 'אין' : `${r.q}%`}</b></li><li>המבחן בעוד <b>${c.left}</b> ימים</li><li>קצב נדרש <b>${r.need.toFixed(1)}</b> ביום, בפועל <b>${r.pace.toFixed(1)}</b></li>${r.hasFuture ? '<li>יש הרצאות שעוד לא באתר</li>' : ''}</ul></div>`;
+  }).join('');
+  const avg = Math.round(live.reduce((a, c) => a + readiness(c).score, 0) / live.length);
+  $('#ready').innerHTML = `<div class="map-head"><h2 id="ready-h">כמה אני מוכן</h2><p>ממוצע כללי: <b>${avg}%</b>. מוכנות היא 60% חומר שנלמד ו-40% שאלות בקיאות שסומנו כידועות. קצב נדרש הוא כמה משימות ביום צריך עד תחילת ימי החזרה.</p></div><div class="rds">${rows}</div>`;
 }
 function renderMap() {
   const live = courses.filter((c) => c.left >= 0).sort((a, b) => a.left - b.left), t = today();
@@ -240,6 +272,7 @@ const ACT = {
   expand(d) { S.open[d.c] = !S.open[d.c]; save(); renderLines(); },
   more() { const m = sched.slice(1).flatMap((x) => x.missions)[0]; if (m) { S.plan.missions.push(m.id); refresh(); toast(`נוספה להיום: ${byId[m.course].short}, ${mTitle(m)}`); } },
   replan() { makePlan(true); refresh(); toast('היום חולק מחדש לפי מה שנשאר'); },
+  cap(d) { S.plan.cap = Number(d.n); makePlan(); refresh({ quiet: true }); toast(`היום מחולק ל${d.n === '1' ? 'קורס אחד' : `עד ${d.n} קורסים`}`); },
   wk(d) { weekFrom = Math.max(0, weekFrom + Number(d.d)); renderWeek(); },
   theme() { S.theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = S.theme; save(); render(); },
   settings() { renderSettings(); $('#dlg').showModal(); },
@@ -263,6 +296,7 @@ function renderSettings() {
     <form id="cfg"><fieldset><legend>תאריכי המבחנים</legend>${courses.map((c) => `<div class="ex-row c-${c.color}"><span class="tag">${esc(c.short)}</span><span>${esc(c.name)}${S.custom.some((x) => x.id === c.id) ? ` <button type="button" class="btn danger" data-act="remove" data-c="${c.id}">הסרה</button>` : ''}</span><input type="date" name="exam:${c.id}" value="${c.exam}" required aria-label="תאריך המבחן ב${esc(c.name)}"><input type="time" name="time:${c.id}" value="${esc(c.time || '')}" aria-label="שעת המבחן ב${esc(c.name)}"></div>`).join('')}</fieldset>
     <fieldset style="margin-top:22px"><legend>חלוקת העבודה</legend>
       <label class="opt"><span>ימי חזרה לפני כל מבחן<small>החומר מסתיים לפניהם, והם מוקדשים למבחני עבר</small></span>${sel('reserve', s.reserve, [[0, 'בלי'], [1, 'יום אחד'], [2, 'יומיים'], [3, '3 ימים'], [4, '4 ימים']])}</label>
+      <label class="opt"><span>כמה קורסים ביום<small>המתזמן מחלק את הלימוד כך שבכל יום עובדים על מספר קטן של קורסים, בתורות. הוא עובר את המספר רק אם אחרת מבחן לא ייכנס</small></span>${sel('perDay', s.perDay, [[1, 'קורס אחד'], [2, 'שני קורסים (מומלץ)'], [3, '3 קורסים'], [0, 'בלי הגבלה']])}</label>
       <label class="opt"><span>קצב<small>להקדים משימות כדי להשאיר אוויר בסוף</small></span>${sel('extra', s.extra, [[0, 'המינימום שמספיק'], [1, 'עוד משימה ביום'], [2, 'עוד 2 ביום'], [3, 'עוד 3 ביום']])}</label>
       <label class="opt"><span>לשמור מקום להרצאות שעוד לא באתר<small>בלי זה העומס יקפוץ כשהן יעלו</small></span><input type="checkbox" name="future" ${s.future ? 'checked' : ''} style="width:22px;height:22px"></label>
       <div class="opt"><span>ימים בלי לימודים</span><div class="wk">${['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'].map((d, i) => `<label><input type="checkbox" name="off" value="${i}" aria-label="יום ${DAY[i]}" ${s.off.includes(i) ? 'checked' : ''}><span>${d}</span></label>`).join('')}</div></div></fieldset></form>
@@ -275,7 +309,8 @@ $('#dlg').addEventListener('change', (e) => {
   if (e.target.form?.id !== 'cfg') return;
   const f = new FormData(e.target.form), off = f.getAll('off').map(Number);
   if (off.length === 7) { e.target.checked = false; toast('צריך להשאיר לפחות יום לימודים אחד'); return; }
-  S.settings = { reserve: Number(f.get('reserve')), extra: Number(f.get('extra')), future: f.has('future'), off };
+  S.settings = { reserve: Number(f.get('reserve')), extra: Number(f.get('extra')), perDay: Number(f.get('perDay')), future: f.has('future'), off };
+  if (S.plan) S.plan.cap = undefined;
   for (const c of courses) { const x = f.get(`exam:${c.id}`); if (x) S.exams[c.id] = { exam: x, time: f.get(`time:${c.id}`) || '' }; }
   weekFrom = 0; compute(); makePlan(true); refresh({ quiet: true });
 });

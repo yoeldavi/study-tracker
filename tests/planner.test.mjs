@@ -57,3 +57,29 @@ test('missions slice a unit fully and follow the finished count', () => {
   assert.equal(missionsOf('ecs', lec, () => 0, false).length, 2);
 });
 test('dates survive the clock change', () => assert.equal(addDays('2027-03-25', 3), '2027-03-28'));
+
+test('perDay caps the courses that share a day, and still meets every deadline', () => {
+  for (const perDay of [1, 2, 3]) {
+    const cs = real(), days = buildSchedule(cs, '2026-12-23', { reserve: 2, perDay });
+    const seen = new Set();
+    for (const d of days) {
+      for (const m of d.missions) { assert.ok(!seen.has(m.id)); seen.add(m.id); assert.ok(diffDays(d.date, cs.find((c) => c.id === m.course).exam) >= 3); }
+      if (!d.spill) assert.ok(new Set(d.missions.map((m) => m.course)).size <= perDay, `${d.date} perDay=${perDay}`);
+    }
+    assert.equal(seen.size, 122);
+    assert.ok(days.filter((d) => d.spill).length <= (perDay === 1 ? 8 : 3), `spill ${perDay}`);
+  }
+});
+test('perDay: every active course gets days in turn, none is starved', () => {
+  const days = buildSchedule(real(), '2026-12-23', { perDay: 2 }).slice(0, 8), seen = new Set(days.flatMap((d) => d.missions.map((m) => m.course)));
+  assert.equal(seen.size, 4);
+});
+test("today's list can be fixed by hand and the rest still fits", () => {
+  const cs = real(), ids = cs[0].missions.slice(0, 3).map((m) => m.id);
+  const days = buildSchedule(cs, '2026-12-23', { perDay: 2, perDayFirst: 1 });
+  assert.equal(new Set(days[0].missions.map((m) => m.course)).size, 1);
+  assert.equal(days.flatMap((d) => d.missions).length, 122);
+  const f = buildSchedule(cs, '2026-12-23', { perDay: 2, fixed: { ids, reviews: [] } });
+  assert.deepEqual(f[0].missions.map((m) => m.id), ids);
+  assert.equal(f.flatMap((d) => d.missions).length, 122);
+});

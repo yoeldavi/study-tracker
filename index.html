@@ -9,13 +9,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 <script>try{const t=JSON.parse(localStorage.getItem('study-tracker:v1')||'{}').theme;if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
-<script type="importmap">{ "imports": { "./js/sites.js": "./js/sites.js?v=4", "./js/planner.js": "./js/planner.js?v=4", "./js/snapshot.js": "./js/snapshot.js?v=4" } }</script>
+<script type="importmap">{ "imports": { "./js/sites.js": "./js/sites.js?v=5", "./js/planner.js": "./js/planner.js?v=5", "./js/snapshot.js": "./js/snapshot.js?v=5" } }</script>
 <script>
 /* Browsers keep old copies for a while. Every file address carries the page's version, so a page never mixes
    old and new files, and when version.txt is newer than this page, the page is fetched again and reloaded, once. */
-const PAGE_VERSION = '4';
+const PAGE_VERSION = '5';
 async function checkVersion() {
   try {
     const v = (await (await fetch('version.txt', { cache: 'no-store' })).text()).trim();
@@ -45,6 +45,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) chec
   <div id="notice"></div>
   <div id="link"></div>
   <section id="hero" class="hero"></section>
+  <section id="ready" class="panel" aria-labelledby="ready-h" hidden></section>
   <section id="map" class="panel map" aria-labelledby="map-h"></section>
   <section aria-labelledby="lines-h"><h2 id="lines-h">הקורסים</h2><div id="lines" class="lines"></div></section>
   <section id="week" aria-labelledby="week-h"></section>
@@ -54,6 +55,6 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) chec
 <div id="tip" class="tip" hidden></div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <noscript>הלוח צריך JavaScript.</noscript>
-<script type="module" src="js/app.js?v=4"></script>
+<script type="module" src="js/app.js?v=5"></script>
 </body>
 </html>

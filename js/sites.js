@@ -32,7 +32,8 @@ const PROBES = {
     const cnt = (p) => p.length;
     out = WEEKS.map((w) => ({ n: w.n, title: w.title, ready: !!w.ready, units: !w.ready ? [] : [
       ...Object.entries(DECKS_BY_WEEK[w.n] || {}).map(([k, d]) => ({ id: 'learn.' + k, kind: 'learn', label: d.label || 'הרצאה', sub: d.sub, total: cnt(d.pages) })),
-      ...(TUTS_BY_WEEK[w.n] ? [{ id: 'tut', kind: 'tut', label: 'תרגול', sub: w.tutSub, total: cnt(TUTS_BY_WEEK[w.n].pages) }] : []),
+      ...(() => { const T = TUTS_BY_WEEK[w.n]; if (!T) return []; if (!T.parts) return [{ id: 'tut', kind: 'tut', label: 'תרגול', sub: w.tutSub, total: cnt(T.pages) }];
+        return [T.parts.p1 && { id: 'tut', kind: 'tut', label: 'תרגול ' + T.parts.p1.tab.replace(/\D+/g, ''), sub: T.parts.p1.sub, total: cnt(T.parts.p1.pages) }, T.parts.p2 && { id: 'tut2', key: w.n + 'b.tut', kind: 'tut', label: 'תרגול ' + T.parts.p2.tab.replace(/\D+/g, ''), sub: T.parts.p2.sub, total: cnt(T.parts.p2.pages) }].filter(Boolean); })(),
       { id: 'practice', kind: 'practice', label: 'שאלות בקיאות', ids: TRIVIA.filter((t) => t['w' + w.n]).map((t) => t.id) },
     ] }));`,
   ecs: `
@@ -150,7 +151,7 @@ const READERS = {
 };
 
 export function siteProgress(c, L, u) {
-  const shared = (ls(`study:v1:${c.id}`, {}) || {})[`${L.n}.${u.id}`];
+  const shared = (ls(`study:v1:${c.id}`, {}) || {})[u.key || `${L.n}.${u.id}`];
   const viaContract = Array.isArray(shared) ? shared.length : typeof shared === 'number' ? shared : null;
   const own = READERS[c.id] ? READERS[c.id](L, u) : null;
   if (own == null && viaContract == null) return null;

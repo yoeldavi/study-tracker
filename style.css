@@ -133,3 +133,11 @@ dialog { border: 0; border-radius: 20px; padding: 0; width: min(680px, calc(100v
 .link { background: var(--c); color: var(--on); border-radius: 20px; padding: 18px 24px; display: flex; align-items: center; justify-content: space-between; gap: 14px 24px; flex-wrap: wrap }
 .link > div { flex: 1 1 340px } .link h2 { font-size: 1.25rem }
 .link button { background: var(--on); color: var(--c); border: 0; border-radius: 12px; padding: 12px 26px; font-weight: 800; font-size: 1.08rem; min-height: 48px } .link button:hover { filter: brightness(.93) }
+
+.focus { display: inline-flex; gap: 6px; align-items: center; margin-inline-start: auto; font-size: .9rem } .go.on { background: var(--ink); color: var(--panel) }
+#ready { margin: 18px 0 } .rds { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; margin-top: 12px }
+.rd { border-radius: var(--r); padding: 14px 16px; background: var(--cs); border-top: 5px solid var(--c); display: grid; gap: 10px }
+.rd-top { display: flex; justify-content: space-between; align-items: center; gap: 8px }
+.rd-main { display: flex; align-items: center; gap: 12px } .rd-n { font-size: 2.4rem; font-weight: 900; line-height: 1 } .rd-n small { font-size: 1rem }
+.rd-b { flex: 1; display: grid; gap: 4px } .rd ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 3px; font-size: .9rem } .rd b { font-weight: 800 }
+.chip-s { font-size: .8rem; font-weight: 800; padding: 2px 10px; border-radius: 99px; background: var(--panel) } .chip-s.bad { color: #c0262d } .chip-s.mid { color: #b36b00 } .chip-s.ok { color: #1a7f4b }
